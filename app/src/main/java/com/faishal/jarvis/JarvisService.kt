@@ -82,7 +82,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return START_NOT_STICKY
         }
         startAsForeground()
-        startOverlay()
         wakeLock?.acquire()
         Bus.log("JARVIS service started")
         exec.execute {
@@ -239,6 +238,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun onWake(heard: String) {
         if (busy) return
         busy = true
+        startOverlay()
         Bus.log("Wake word heard: \"${heard}\"")
         exec.execute {
             stopWake()
@@ -314,9 +314,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
-            override fun onDone(id: String?) { main.post { resumeWake() } }
+            override fun onDone(id: String?) { main.post { stopOverlay(); resumeWake() } }
             @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) { main.post { resumeWake() } }
+            override fun onError(id: String?) { main.post { stopOverlay(); resumeWake() } }
         })
         ttsReady = true
     }
