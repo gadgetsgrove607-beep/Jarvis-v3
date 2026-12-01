@@ -20,6 +20,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import android.speech.tts.UtteranceProgressListener
 import org.json.JSONObject
 import org.vosk.Model
@@ -311,8 +312,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) { Bus.log("Text-to-speech unavailable"); return }
-        val r = tts?.setLanguage(Locale("en", "IN"))
-        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
+        configurePremiumVoice()
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
             override fun onDone(id: String?) { main.post { stopOverlay(); resumeWake() } }
@@ -320,6 +320,26 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onError(id: String?) { main.post { stopOverlay(); resumeWake() } }
         })
         ttsReady = true
+    }
+
+    private fun configurePremiumVoice() {
+        val engine = tts ?: return
+        try {
+            engine.setSpeechRate(0.94f)
+            engine.setPitch(0.88f)
+            val voices = engine.voices ?: return
+            val preferred = voices
+                .filter { it.locale.language == "en" && (it.locale.country == "IN" || it.locale.country.isEmpty()) }
+                .sortedWith(
+                    compareByDescending<Voice> { it.name.contains("male", ignoreCase = true) }
+                        .thenByDescending { it.quality }
+                        .thenBy { it.isNetworkConnectionRequired }
+                )
+                .firstOrNull()
+            if (preferred != null) engine.voice = preferred
+        } catch (e: Exception) {
+            Bus.log("Voice tuning unavailable: " + e.message)
+        }
     }
 
     private fun speak(text: String) {
