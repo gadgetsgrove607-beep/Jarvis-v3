@@ -100,7 +100,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         wakeLock?.acquire()
         Bus.log("JARVIS service started")
         exec.execute {
-            if (prefs.picoKey.isBlank()) loadModel()
+            loadModel()
             main.post { startWake() }
         }
         return START_STICKY
@@ -170,17 +170,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun startWake() {
         if (busy || wakeActive) return
-
-        if (prefs.picoKey.isNotBlank()) {
-            if (startPorcupine()) return
-            Bus.log("Picovoice failed, falling back to offline model")
-            if (model == null) {
-                exec.execute {
-                    loadModel()
-                    main.post { startWake() }
-                }
-            }
-        }
 
         if (model == null) return
 
