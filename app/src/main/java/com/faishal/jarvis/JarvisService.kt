@@ -174,7 +174,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (model == null) return
 
         try {
-            val extras = prefs.extraWake.lowercase().split(",").map { it.trim() }.filter { it.isNotEmpty() }
             val rec = Recognizer(model!!, 16000f, wakeGrammar())
             val svc = SpeechService(rec, 16000f)
             voskRecognizer = rec
@@ -219,7 +218,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun stopWake() {
-        wakeActive = false        try { voskService?.stop() } catch (_: Exception) {}
+        wakeActive = false
+        try { voskService?.stop() } catch (_: Exception) {}
         try { voskService?.shutdown() } catch (_: Exception) {}
         try { voskRecognizer?.close() } catch (_: Exception) {}
         voskService = null
