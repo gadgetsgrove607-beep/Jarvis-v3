@@ -40,21 +40,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         @Volatile var modelStatus = "Model not loaded"
         private val WAKE_JOINED = listOf("jarvis", "jarvas", "jarvice", "jarvish", "jarves", "jervis", "jarwis", "jarvic", "javis", "charvis", "gervais", "jarvi s", "jarvik")
         private val WAKE_TOKENS = setOf("travis", "jarvis", "jervis", "jarvas", "jarvik")
-        private fun dist(a: String, b: String): Int {
-            val dp = IntArray(b.length + 1) { it }
-            for (i in 1..a.length) {
-                var prev = dp[0]
-                dp[0] = i
-                for (j in 1..b.length) {
-                    val tmp = dp[j]
-                    dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1,
-                        prev + if (a[i - 1] == b[j - 1]) 0 else 1)
-                    prev = tmp
-                }
-            }
-            return dp[b.length]
-        }
-
         fun isWake(text: String): Boolean {
             if (text.isBlank()) return false
             val t = text.lowercase().trim()
@@ -62,8 +47,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             val joined = t.replace(" ", "")
             if (WAKE_JOINED.any { joined.contains(it.replace(" ", "")) }) return true
             if (words.any { it in WAKE_TOKENS }) return true
-            val cands = words + words.zipWithNext { a, b -> a + b }
-            return cands.any { it.length in 5..8 && dist(it, "jarvis") <= 2 }
+            val phrases = listOf("hey jarvis", "hi jarvis", "hello jarvis", "ok jarvis", "jar vis", "jar this", "jar vice", "jar is")
+            return phrases.any { t == it || t.startsWith("$it ") || t.endsWith(" $it") }
         }
     }
 
@@ -97,6 +82,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return START_NOT_STICKY
         }
         startAsForeground()
+        startOverlay()
         wakeLock?.acquire()
         Bus.log("JARVIS service started")
         exec.execute {
@@ -111,6 +97,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         instance = null
         wakeActive = false
+        stopOverlay()
         main.removeCallbacksAndMessages(null)
         cmdRecognizer?.destroy()
         cmdRecognizer = null
@@ -119,6 +106,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (wakeLock?.isHeld == true) wakeLock?.release()
         Bus.log("JARVIS service stopped")
         super.onDestroy()
+    }
+
+    private fun startOverlay() {
+        if (!android.provider.Settings.canDrawOverlays(this)) return
+        try {
+            startService(Intent(this, JarvisOverlayService::class.java))
+        } catch (e: Exception) {
+            Bus.log("Overlay unavailable: " + e.message)
+        }
+    }
+
+    private fun stopOverlay() {
+        try { stopService(Intent(this, JarvisOverlayService::class.java)) } catch (_: Exception) {}
     }
 
     private fun startAsForeground() {
