@@ -43,6 +43,10 @@
             android:foregroundServiceType="microphone" />
 
         <service
+            android:name=".JarvisOverlayService"
+            android:exported="false" />
+
+        <service
             android:name=".JarvisAccessibilityService"
             android:exported="true"
             android:label="@string/app_name"
