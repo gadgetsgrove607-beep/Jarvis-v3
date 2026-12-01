@@ -114,12 +114,24 @@ class CommandProcessor(context: Context) {
                 }
             }
         }
+        // Explicit open/launch commands must be handled before any generic web fallback.
         if (hasOpen) {
             var name = t
             openPhrases.forEach { name = name.replace(it, " ") }
             name = strip(name, fillers)
             if (name.isNotEmpty()) return openApp(name)
         }
+
+        // Also open an installed app when the user simply says its name.
+        val directApp = findInstalledApp(t)
+        if (directApp != null) {
+            val launchIntent = ctx.packageManager.getLaunchIntentForPackage(directApp.pkg)
+            if (launchIntent != null) {
+                launch(launchIntent)
+                return "Opening ${directApp.label}"
+            }
+        }
+
         val ai = try { askAi(raw) } catch (e: Exception) { "AI error: ${e.message}" }
         if (ai != null) return ai
         val i = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, raw)
@@ -154,16 +166,24 @@ class CommandProcessor(context: Context) {
         return pm.queryIntentActivities(i, 0).map { App(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
     }
 
-    private fun openApp(spoken: String): String {
+    private fun findInstalledApp(spoken: String): App? {
         var name = spoken
         aliases.forEach { (k, v) -> if (name.contains(k)) name = name.replace(k, v) }
         val n = name.replace(Regex("[^\\p{L}\\p{N}]"), "").lowercase()
-        if (n.isEmpty()) return "Which app?"
+        if (n.isEmpty()) return null
+
         val apps = installedApps().map { it to it.label.replace(Regex("[^\\p{L}\\p{N}]"), "").lowercase() }
-        val hit = apps.firstOrNull { it.second == n } ?: apps.firstOrNull { it.second.startsWith(n) } ?: apps.firstOrNull { it.second.contains(n) } ?: apps.firstOrNull { it.second.length >= 3 && n.contains(it.second) } ?: return "I couldn't find an app called ${spoken}"
-        val i = ctx.packageManager.getLaunchIntentForPackage(hit.first.pkg) ?: return "I can't open ${hit.first.label}"
+        return apps.firstOrNull { it.second == n }?.first
+            ?: apps.firstOrNull { it.second.startsWith(n) }?.first
+            ?: apps.firstOrNull { it.second.contains(n) }?.first
+            ?: apps.firstOrNull { it.second.length >= 3 && n.contains(it.second) }?.first
+    }
+
+    private fun openApp(spoken: String): String {
+        val hit = findInstalledApp(spoken) ?: return "I couldn't find an app called ${spoken}"
+        val i = ctx.packageManager.getLaunchIntentForPackage(hit.pkg) ?: return "I can't open ${hit.label}"
         launch(i)
-        return "Opening ${hit.first.label}"
+        return "Opening ${hit.label}"
     }
 
     private fun call(name: String): String {
