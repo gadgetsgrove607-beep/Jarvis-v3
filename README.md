@@ -1,10 +1,11 @@
 # JARVIS v3 – Android voice assistant
 
-This repository contains the JARVIS v2 source adapted as the JARVIS v3 build target.
-
 Say **"Hey Jarvis"**, **"Hi Jarvis"** or just **"Jarvis"** → beep → speak your command (English / Hindi / Hinglish).
 
 - Wake word runs offline with Vosk.
+- Wake recognition uses the small Indian-English Vosk model and a short wake-phrase grammar.
+- The app logs recognised wake text as `heard:` lines.
+- **Extra wake phrases** can be added from the Log when the recognizer consistently hears a specific variant.
 - Commands use Android SpeechRecognizer.
 - Commands are executed by the Kotlin command processor.
 - Package: `com.faishal.jarvis`.
@@ -14,12 +15,7 @@ Say **"Hey Jarvis"**, **"Hi Jarvis"** or just **"Jarvis"** → beep → speak yo
 
 Open GitHub Actions and run **Build JARVIS v3 APK**, or push to main.
 
-The workflow:
-1. Uses Java 17.
-2. Downloads the Vosk small English model.
-3. Builds the release APK.
-4. Verifies APK signature and zip alignment.
-5. Uploads `JARVIS-v3-apk`.
+The workflow uses Java 17, downloads the Vosk small Indian-English model, builds the release APK, verifies it, and uploads `JARVIS-v3-apk`.
 
 ## Phone setup
 
@@ -30,11 +26,19 @@ The workflow:
 5. Disable battery optimization if needed.
 6. Tap START JARVIS.
 
-On Android 13+, restricted settings may need to be allowed before Accessibility can be enabled. On Android 14+, after a reboot, open the app and tap START again.
+On Android 13+, restricted settings may need to be allowed before Accessibility can be enabled. On Android 14+, after a reboot, open the app and tap START again. The first start may take a few seconds while the voice model is unpacked.
+
+## Wake-word tuning
+
+Say **"Hey Jarvis"** or **"Jarvis"** from about 30 cm away.
+
+If the Log shows lines such as `heard: god of his` or `heard: head out of his` when you say Jarvis, copy only the phrases you actually see and put them into **Extra wake phrases**, separated by commas. Save settings, then tap STOP and START.
+
+Do not add common phrases just because they sound similar; that can create false wake-ups.
 
 ## Commands
 
-Examples include:
+Examples:
 - `Chrome kholo`
 - `Google par PCMFlash search karo`
 - `YouTube par arijit singh gana chalao`
