@@ -1,0 +1,208 @@
+package com.faishal.jarvis
+
+import android.accessibilityservice.AccessibilityService
+import android.app.SearchManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.provider.Settings
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class CommandProcessor(context: Context) {
+    private val ctx = context.applicationContext
+    private val prefs = Prefs(ctx)
+    private val openPhrases = listOf("chalu karo", "chaalu karo", "start karo", "open karo", "चालू करो", "शुरू करो", "open", "launch", "start", "kholo", "kholiye", "khol do", "khol", "chalao", "chalana", "खोलो", "खोलिए", "खोल दो", "खोल", "चलाओ", "चलाइए")
+    private val fillers = setOf("karo", "kar", "do", "de", "dena", "app", "application", "ko", "please", "plz", "the", "a", "zara", "jara", "mera", "meri", "my", "me", "mein", "में", "करो", "कर", "दो", "को", "ऐप", "एप", "एप्लीकेशन", "जरा", "ज़रा", "मेरा", "प्लीज", "ji", "जी", "bhai", "भाई")
+    private val aliases = mapOf("क्रोम" to "chrome", "यूट्यूब" to "youtube", "व्हाट्सएप" to "whatsapp", "व्हाट्सऐप" to "whatsapp", "वाट्सएप" to "whatsapp", "कैमरा" to "camera", "सेटिंग्स" to "settings", "सेटिंग" to "settings", "गूगल" to "google", "फोन" to "phone", "मैप्स" to "maps", "मैप" to "maps", "जीमेल" to "gmail", "इंस्टाग्राम" to "instagram", "फेसबुक" to "facebook", "टेलीग्राम" to "telegram", "स्पॉटिफाई" to "spotify", "गैलरी" to "gallery", "कैलकुलेटर" to "calculator", "घड़ी" to "clock", "क्लॉक" to "clock", "संदेश" to "messages", "मैसेज" to "messages", "प्ले स्टोर" to "play store", "प्लेस्टोर" to "play store", "फोटो" to "photos", "ब्राउज़र" to "browser")
+    private var torchOn = false
+
+    fun handle(raw: String): String {
+        var t = norm(raw)
+        t = t.replace(Regex("^(hey |hi |hii |hello |ok |okay |ae |arre |अरे |हे )?(jarvis|jervis|जार्विस)\s*"), "").trim()
+        if (t.isEmpty()) return "Yes, I'm listening."
+        val tk = t.split(" ").filter { it.isNotEmpty() }
+        fun any(vararg w: String) = w.any { t.contains(it) }
+        fun tok(vararg w: String) = w.any { tk.contains(it) }
+        val short = tk.size <= 5
+        val acc = JarvisAccessibilityService.instance
+        val hasOpen = openPhrases.any { t.contains(it) }
+
+        if (any("kitne baje", "what time", "time kya", "samay", "कितने बजे", "समय", "टाइम क्या")) return "It's " + SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+        if (tok("date") || any("what day", "tarikh", "tareekh", "aaj kya din", "तारीख", "आज कौन सा दिन")) return "Today is " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date())
+        if (any("battery", "बैटरी")) {
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            return "Battery is at ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} percent"
+        }
+        if (tok("torch", "flashlight", "टॉर्च", "टार्च", "फ्लैशलाइट") || any("flash light")) {
+            val off = tok("off", "band", "bujhao", "बंद", "बन्द", "बुझाओ")
+            return setTorch(!off)
+        }
+        if (any("volume", "awaz", "awaaz", "आवाज़", "आवाज")) {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val up = tok("up", "increase", "badhao", "zyada", "jyada", "high", "बढ़ाओ", "बढ़ा", "ज्यादा", "ज़्यादा")
+            val down = tok("down", "decrease", "kam", "ghatao", "low", "कम", "घटाओ", "घटा")
+            return when {
+                tok("mute", "silent", "म्यूट") -> { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI); "Muted" }
+                up -> { repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI) }; "Volume up" }
+                down -> { repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }; "Volume down" }
+                else -> "Say volume up or volume down"
+            }
+        }
+        if (any("timer", "टाइमर")) {
+            val n = Regex("\\d+").find(t)?.value?.toIntOrNull() ?: return "For how long?"
+            val secs = when {
+                any("second", "sec", "सेकंड", "सेकेंड") -> n
+                any("hour", "ghanta", "ghante", "घंटा", "घंटे") -> n * 3600
+                else -> n * 60
+            }
+            val i = Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, secs).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            return try { launch(i); "Timer set" } catch (e: Exception) { "I couldn't set the timer" }
+        }
+        if (short && tok("back", "piche", "peeche", "wapas", "पीछे", "वापस")) return a11y(acc) { it.global(AccessibilityService.GLOBAL_ACTION_BACK); "Going back" }
+        if (short && tok("home", "ghar", "होम")) return a11y(acc) { it.global(AccessibilityService.GLOBAL_ACTION_HOME); "Home" }
+        if (any("recent", "रीसेंट")) return a11y(acc) { it.global(AccessibilityService.GLOBAL_ACTION_RECENTS); "Recent apps" }
+        if (any("notification", "नोटिफिकेशन")) return a11y(acc) { it.global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); "Notifications" }
+        if (any("screenshot", "screen shot", "स्क्रीनशॉट")) return a11y(acc) { it.global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT); "Screenshot taken" }
+        if (any("lock screen", "lock phone", "screen lock", "लॉक")) return a11y(acc) { it.global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN); "Locking" }
+        if (any("scroll", "swipe", "स्क्रॉल") || (short && tok("neeche", "niche", "नीचे", "upar", "ऊपर"))) {
+            val up = tok("up", "upar", "ऊपर")
+            return a11y(acc) { it.scroll(!up); if (up) "Scrolling up" else "Scrolling down" }
+        }
+        val clickVerb = tok("click", "tap", "press", "dabao", "दबाओ", "क्लिक", "टैप")
+        if (clickVerb) {
+            val target = strip(t, setOf("click", "tap", "press", "dabao", "on", "par", "pe", "button", "दबाओ", "क्लिक", "टैप", "पर", "पे", "बटन"))
+            if (target.isEmpty()) return "What should I click?"
+            return a11y(acc) { if (it.clickText(target)) "Clicked ${target}" else "I couldn't find ${target} on the screen" }
+        }
+        if (tk.firstOrNull() in setOf("type", "likho", "write", "लिखो", "टाइप")) {
+            val text = tk.drop(1).joinToString(" ")
+            return a11y(acc) { if (it.typeText(text)) "Typed" else "Tap a text box first" }
+        }
+        if (!hasOpen && tok("call", "dial", "कॉल", "फोन", "phone", "फ़ोन")) {
+            val name = strip(t, setOf("call", "dial", "karo", "kar", "do", "lagao", "laga", "ko", "phone", "to", "milao", "me", "कॉल", "करो", "कर", "दो", "लगाओ", "लगा", "को", "फोन", "फ़ोन", "मिलाओ", "please"))
+            return call(name)
+        }
+        if (any("wifi", "wi fi", "वाईफाई", "वाई फाई")) { launch(Intent(Settings.ACTION_WIFI_SETTINGS)); return "Opening Wi-Fi settings" }
+        if (any("bluetooth", "ब्लूटूथ")) { launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opening Bluetooth settings" }
+        if (any("youtube", "यूट्यूब", "यू ट्यूब")) {
+            val q = strip(t, setOf("youtube", "यूट्यूब", "par", "pe", "on", "play", "search", "chalao", "bajao", "dhundo", "karo", "kar", "do", "पर", "पे", "चलाओ", "बजाओ", "ढूंढो", "सर्च", "करो", "open", "kholo", "खोलो", "और", "aur", "gana", "song", "video", "वीडियो", "गाना"))
+            if (q.isNotEmpty()) {
+                val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")))
+                return try { i.setPackage("com.google.android.youtube"); launch(i); "Searching YouTube for ${q}" } catch (e: Exception) { i.setPackage(null); launch(i); "Searching YouTube for ${q}" }
+            }
+        }
+        if (tok("search", "google", "dhundo", "dhoondo", "khojo", "सर्च", "खोजो", "ढूंढो", "गूगल", "गूगल")) {
+            val q = strip(t, setOf("google", "par", "pe", "search", "karo", "kar", "do", "dhundo", "dhoondo", "khojo", "on", "for", "the", "गूगल", "पर", "पे", "सर्च", "करो", "खोजो", "ढूंढो", "kholo", "open", "और", "aur", "me", "mein", "में"))
+            if (q.isNotEmpty()) {
+                val i = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q)
+                return try { launch(i); "Searching for ${q}" } catch (e: Exception) {
+                    launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + URLEncoder.encode(q, "UTF-8")))); "Searching for ${q}"
+                }
+            }
+        }
+        if (hasOpen) {
+            var name = t
+            openPhrases.forEach { name = name.replace(it, " ") }
+            name = strip(name, fillers)
+            if (name.isNotEmpty()) return openApp(name)
+        }
+        val ai = try { askAi(raw) } catch (e: Exception) { "AI error: ${e.message}" }
+        if (ai != null) return ai
+        val i = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, raw)
+        return try { launch(i); "Let me search that for you" } catch (e: Exception) { "Sorry, I didn't get that" }
+    }
+
+    private fun norm(s: String): String = s.lowercase().replace(Regex("[^\\p{L}\\p{N}\\p{M}\\s]"), " ").replace(Regex("\\s+"), " ").trim()
+    private fun strip(s: String, words: Set<String>): String = s.split(" ").filter { it.isNotEmpty() && it !in words }.joinToString(" ")
+    private inline fun a11y(acc: JarvisAccessibilityService?, block: (JarvisAccessibilityService) -> String): String =
+        if (acc == null) "Please enable my Accessibility Service first" else block(acc)
+
+    private fun launch(i: Intent) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val c: Context = JarvisAccessibilityService.instance ?: ctx
+        c.startActivity(i)
+    }
+
+    private fun setTorch(on: Boolean): String {
+        return try {
+            val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return "This phone has no flashlight"
+            cm.setTorchMode(id, on)
+            torchOn = on
+            if (on) "Torch on" else "Torch off"
+        } catch (e: Exception) { "I couldn't control the torch" }
+    }
+
+    private data class App(val label: String, val pkg: String)
+    private fun installedApps(): List<App> {
+        val pm = ctx.packageManager
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(i, 0).map { App(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
+    }
+
+    private fun openApp(spoken: String): String {
+        var name = spoken
+        aliases.forEach { (k, v) -> if (name.contains(k)) name = name.replace(k, v) }
+        val n = name.replace(Regex("[^\\p{L}\\p{N}]"), "").lowercase()
+        if (n.isEmpty()) return "Which app?"
+        val apps = installedApps().map { it to it.label.replace(Regex("[^\\p{L}\\p{N}]"), "").lowercase() }
+        val hit = apps.firstOrNull { it.second == n } ?: apps.firstOrNull { it.second.startsWith(n) } ?: apps.firstOrNull { it.second.contains(n) } ?: apps.firstOrNull { it.second.length >= 3 && n.contains(it.second) } ?: return "I couldn't find an app called ${spoken}"
+        val i = ctx.packageManager.getLaunchIntentForPackage(hit.first.pkg) ?: return "I can't open ${hit.first.label}"
+        launch(i)
+        return "Opening ${hit.first.label}"
+    }
+
+    private fun call(name: String): String {
+        if (name.isEmpty()) { launch(Intent(Intent.ACTION_DIAL)); return "Opening the dialer" }
+        val digits = name.replace(" ", "")
+        val number = if (digits.matches(Regex("\\+?\\d{5,}"))) digits else lookupContact(name) ?: return "I couldn't find ${name} in your contacts"
+        val canCall = ctx.checkSelfPermission(android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val action = if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL
+        launch(Intent(action, Uri.parse("tel:" + Uri.encode(number))))
+        return "Calling ${name}"
+    }
+
+    private fun lookupContact(name: String): String? {
+        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+        val c = ctx.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?", arrayOf("%${name}%"), null) ?: return null
+        c.use { return if (it.moveToFirst()) it.getString(0) else null }
+    }
+
+    private fun askAi(question: String): String? {
+        val key = prefs.geminiKey
+        if (key.isEmpty()) return null
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/${prefs.geminiModel}:generateContent")
+        val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "You are JARVIS, a friendly voice assistant on an Android phone. Answer in at most two short sentences, no markdown, in the same language style the user used (English, Hindi or Hinglish).")))).put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", question)))))
+        val c = url.openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 10000
+            c.readTimeout = 20000
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("x-goog-api-key", key)
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            if (c.responseCode != 200) {
+                val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
+                Bus.log("AI error ${c.responseCode}: ${err.take(200)}")
+                return "The AI service returned error ${c.responseCode}. Check your API key and model name."
+            }
+            val resp = c.inputStream.bufferedReader().readText()
+            return JSONObject(resp).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
+        } finally { c.disconnect() }
+    }
+}
