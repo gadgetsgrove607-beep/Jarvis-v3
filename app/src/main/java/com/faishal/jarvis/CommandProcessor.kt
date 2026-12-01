@@ -48,7 +48,7 @@ class CommandProcessor(context: Context) {
             return "Battery is at ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} percent"
         }
         if (tok("torch", "flashlight", "टॉर्च", "टार्च", "फ्लैशलाइट") || any("flash light")) {
-            val off = tok("off", "band", "bujhao", "बंद", "बन्द", "बुझाओ")
+            val off = tok("off", "band", "bujhao", "बंद", "बन्द", "बुझाओ") && !tok("on")
             return setTorch(!off)
         }
         if (any("volume", "awaz", "awaaz", "आवाज़", "आवाज")) {
@@ -103,13 +103,27 @@ class CommandProcessor(context: Context) {
             if (q.isEmpty()) return openApp("youtube")
             val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")))
             return try {
-                i.setPackage("com.google.android.youtube")
-                launch(i)
+                val youtubeInstalled = try {
+                    ctx.packageManager.getApplicationInfo("com.google.android.youtube", 0)
+                    true
+                } catch (_: Exception) { false }
+
+                if (youtubeInstalled) {
+                    i.setPackage("com.google.android.youtube")
+                    launch(i)
+                } else {
+                    i.setPackage(null)
+                    launch(i)
+                }
                 "Searching YouTube for $q"
             } catch (_: Exception) {
-                i.setPackage(null)
-                launch(i)
-                "Searching YouTube for $q"
+                try {
+                    val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")))
+                    launch(fallback)
+                    "Searching YouTube for $q"
+                } catch (_: Exception) {
+                    "I couldn't open YouTube"
+                }
             }
         }
         if (!hasOpen && tok("search", "google", "dhundo", "dhoondo", "khojo", "सर्च", "खोजो", "ढूंढो", "गूगल")) {
