@@ -15,4 +15,8 @@ class Prefs(ctx: Context) {
     var lang: String
         get() = sp.getString("lang", "hi-IN") ?: "hi-IN"
         set(v) = sp.edit().putString("lang", v.trim()).apply()
+
+    var extraWake: String
+        get() = sp.getString("extra_wake", "") ?: ""
+        set(v) = sp.edit().putString("extra_wake", v.trim()).apply()
 }
