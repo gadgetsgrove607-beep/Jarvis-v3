@@ -32,7 +32,7 @@ class CommandProcessor(context: Context) {
 
     fun handle(raw: String): String {
         var t = norm(raw)
-        t = t.replace(Regex("^(hey |hi |hii |hello |ok |okay |ae |arre |अरे |हे )?(jarvis|jervis|जार्विस)\s*"), "").trim()
+        t = t.replace(Regex("^(hey |hi |hii |hello |ok |okay |ae |arre |अरे |हे )?(jarvis|jervis|जार्विस)\\s*"), "").trim()
         if (t.isEmpty()) return "Yes, I'm listening."
         val tk = t.split(" ").filter { it.isNotEmpty() }
         fun any(vararg w: String) = w.any { t.contains(it) }
