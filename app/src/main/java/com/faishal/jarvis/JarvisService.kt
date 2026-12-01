@@ -21,9 +21,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import ai.picovoice.porcupine.Porcupine
-import ai.picovoice.porcupine.PorcupineManager
-import ai.picovoice.porcupine.PorcupineManagerCallback
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -77,7 +74,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var model: Model? = null
     private var voskRecognizer: Recognizer? = null
     private var voskService: SpeechService? = null
-    private var porcupine: PorcupineManager? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var cmdRecognizer: SpeechRecognizer? = null
@@ -189,7 +185,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (model == null) return
 
         try {
-            val rec = Recognizer(model!!, 16000f)
+            val extras = prefs.extraWake.lowercase().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val rec = Recognizer(model!!, 16000f, wakeGrammar())
             val svc = SpeechService(rec, 16000f)
             voskRecognizer = rec
             voskService = svc
@@ -212,42 +209,28 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startPorcupine(): Boolean {
-        return try {
-            val pm = PorcupineManager.Builder()
-                .setAccessKey(prefs.picoKey)
-                .setKeyword(Porcupine.BuiltInKeyword.JARVIS)
-                .setSensitivity(0.7f)
-                .build(applicationContext, PorcupineManagerCallback { _ ->
-                    main.post {
-                        if (wakeActive && !busy) onWake("Jarvis")
-                    }
-                })
-            pm.start()
-            porcupine = pm
-            wakeActive = true
-            modelStatus = "Wake engine: Picovoice Porcupine"
-            Bus.log("Listening for \"Jarvis\" (Porcupine)…")
-            true
-        } catch (e: Exception) {
-            Bus.log("Porcupine error: ${e.message}")
-            false
-        }
+    /** Restricting the vocabulary to a few phrases makes the recogniser much better at spotting "Jarvis". */
+    private fun wakeGrammar(): String {
+        val phrases = mutableListOf(
+            "jarvis", "hey jarvis", "hi jarvis", "hello jarvis", "ok jarvis",
+            "jar vis", "jar this", "jar vice", "jar is", "travis", "[unk]"
+        )
+        phrases.addAll(
+            prefs.extraWake.lowercase().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        )
+        return org.json.JSONArray(phrases).toString()
     }
 
     private fun checkWake(json: String?, key: String) {
         if (!wakeActive || busy || json == null) return
         val text = try { JSONObject(json).optString(key, "") } catch (_: Exception) { "" }
         if (key == "text" && text.isNotBlank()) Bus.log("heard: $text")
-        if (isWake(text)) onWake(text)
+        val extras = prefs.extraWake.lowercase().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (isWake(text) || extras.any { text.lowercase().contains(it) }) onWake(text)
     }
 
     private fun stopWake() {
-        wakeActive = false
-        try { porcupine?.stop() } catch (_: Exception) {}
-        try { porcupine?.delete() } catch (_: Exception) {}
-        porcupine = null
-        try { voskService?.stop() } catch (_: Exception) {}
+        wakeActive = false        try { voskService?.stop() } catch (_: Exception) {}
         try { voskService?.shutdown() } catch (_: Exception) {}
         try { voskRecognizer?.close() } catch (_: Exception) {}
         voskService = null
