@@ -48,8 +48,16 @@ class CommandProcessor(context: Context) {
             return "Battery is at ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} percent"
         }
         if (tok("torch", "flashlight", "टॉर्च", "टार्च", "फ्लैशलाइट") || any("flash light")) {
-            val off = tok("off", "band", "bujhao", "बंद", "बन्द", "बुझाओ") && !tok("on")
-            return setTorch(!off)
+            // Handle normal and speech-recognition variants of "turn off".
+            val off = any(
+                "turn off", "torn off", "torch off", "flashlight off",
+                "band karo", "bujhao", "बंद करो", "बन्द करो", "बुझाओ"
+            ) || tok("off", "band", "bujhao", "बंद", "बन्द", "बुझाओ")
+            val on = any(
+                "turn on", "torn on", "torch on", "flashlight on",
+                "chalu karo", "चालू करो", "जलाओ"
+            ) || tok("on", "chalu", "चालू", "जलाओ")
+            return setTorch(if (off) false else if (on) true else !torchOn)
         }
         if (any("volume", "awaz", "awaaz", "आवाज़", "आवाज")) {
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -99,33 +107,51 @@ class CommandProcessor(context: Context) {
         if (any("wifi", "wi fi", "वाईफाई", "वाई फाई")) { launch(Intent(Settings.ACTION_WIFI_SETTINGS)); return "Opening Wi-Fi settings" }
         if (any("bluetooth", "ब्लूटूथ")) { launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opening Bluetooth settings" }
         if (any("youtube", "यूट्यूब", "यू ट्यूब")) {
-            val q = strip(t, setOf("youtube", "यूट्यूब", "यू", "ट्यूब", "par", "pe", "on", "play", "search", "chalao", "bajao", "dhundo", "karo", "kar", "do", "पर", "पे", "चलाओ", "बजाओ", "ढूंढो", "सर्च", "करो", "open", "kholo", "खोलो", "और", "aur", "gana", "song", "video", "वीडियो", "गाना"))
-            if (q.isEmpty()) return openApp("youtube")
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")))
-            return try {
-                val youtubeInstalled = try {
-                    ctx.packageManager.getApplicationInfo("com.google.android.youtube", 0)
-                    true
-                } catch (_: Exception) { false }
+            val q = strip(t, setOf(
+                "youtube", "यूट्यूब", "यू", "ट्यूब", "par", "pe", "on", "play",
+                "search", "chalao", "bajao", "dhundo", "karo", "kar", "do",
+                "पर", "पे", "चलाओ", "बजाओ", "ढूंढो", "सर्च", "करो", "open",
+                "kholo", "खोलो", "और", "aur", "gana", "song", "video", "वीडियो", "गाना"
+            ))
+            val youtubePackage = "com.google.android.youtube"
+            val youtubeInstalled = try {
+                ctx.packageManager.getApplicationInfo(youtubePackage, 0)
+                true
+            } catch (_: Exception) { false }
 
+            // "Open YouTube" must launch the real YouTube app directly.
+            if (q.isEmpty()) {
                 if (youtubeInstalled) {
-                    i.setPackage("com.google.android.youtube")
-                    launch(i)
-                } else {
-                    i.setPackage(null)
-                    launch(i)
+                    val appIntent = ctx.packageManager.getLaunchIntentForPackage(youtubePackage)
+                    if (appIntent != null) {
+                        launch(appIntent)
+                        return "Opening YouTube"
+                    }
                 }
+                return try {
+                    launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/")))
+                    "Opening YouTube"
+                } catch (_: Exception) {
+                    "I couldn't open YouTube"
+                }
+            }
+
+            val url = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")
+            return try {
+                val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                if (youtubeInstalled) i.setPackage(youtubePackage)
+                launch(i)
                 "Searching YouTube for $q"
             } catch (_: Exception) {
                 try {
-                    val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")))
-                    launch(fallback)
+                    launch(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     "Searching YouTube for $q"
                 } catch (_: Exception) {
                     "I couldn't open YouTube"
                 }
             }
         }
+
         if (!hasOpen && tok("search", "google", "dhundo", "dhoondo", "khojo", "सर्च", "खोजो", "ढूंढो", "गूगल")) {
             val q = strip(t, setOf("google", "par", "pe", "search", "karo", "kar", "do", "dhundo", "dhoondo", "khojo", "on", "for", "the", "गूगल", "पर", "पे", "सर्च", "करो", "खोजो", "ढूंढो", "kholo", "open", "और", "aur", "me", "mein", "में"))
             if (q.isNotEmpty()) {
