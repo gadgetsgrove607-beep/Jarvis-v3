@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var logView: TextView
     private lateinit var keyField: EditText
+    private lateinit var picoField: EditText
     private lateinit var modelField: EditText
     private lateinit var langField: EditText
     private lateinit var cmdField: EditText
@@ -68,6 +69,12 @@ class MainActivity : Activity() {
         root.addView(cmdField)
         root.addView(button("Run command") { runTyped() })
 
+        root.addView(text("Wake word engine (recommended): free Picovoice AccessKey", 14f, accent).apply { setPadding(0, dp(16), 0, 0) })
+        picoField = field("Picovoice AccessKey (console.picovoice.ai)", prefs.picoKey).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        root.addView(picoField)
+
         root.addView(text("Optional AI brain (Google Gemini API key)", 14f, accent).apply { setPadding(0, dp(16), 0, 0) })
         keyField = field("Gemini API key (leave empty to disable)", prefs.geminiKey).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -76,10 +83,11 @@ class MainActivity : Activity() {
         langField = field("Command language (hi-IN, en-IN, en-US)", prefs.lang)
         root.addView(keyField); root.addView(modelField); root.addView(langField)
         root.addView(button("Save settings") {
+            prefs.picoKey = picoField.text.toString()
             prefs.geminiKey = keyField.text.toString()
             prefs.geminiModel = modelField.text.toString().ifBlank { "gemini-2.5-flash" }
             prefs.lang = langField.text.toString().ifBlank { "hi-IN" }
-            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Saved - now tap STOP then START", Toast.LENGTH_LONG).show()
         })
 
         root.addView(text("Log", 14f, accent).apply { setPadding(0, dp(16), 0, 0) })
@@ -143,11 +151,7 @@ class MainActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun text(s: String, size: Float, color: Int) = TextView(this).apply {
-        text = s; textSize = size; setTextColor(color)
-    }
-
+    private fun text(s: String, size: Float, color: Int) = TextView(this).apply { text = s; textSize = size; setTextColor(color) }
     private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label
         setTextColor(Color.WHITE)
@@ -156,7 +160,6 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
         setOnClickListener { onClick() }
     }
-
     private fun field(hint: String, value: String) = EditText(this).apply {
         this.hint = hint
         setText(value)
