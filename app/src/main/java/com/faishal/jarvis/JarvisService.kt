@@ -325,11 +325,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun configurePremiumVoice() {
         val engine = tts ?: return
         try {
-            engine.setSpeechRate(0.94f)
-            engine.setPitch(0.88f)
+            engine.setSpeechRate(0.92f)
+            engine.setPitch(0.82f)
+            applyBestVoice(Locale("en", "IN"))
+        } catch (e: Exception) {
+            Bus.log("Voice tuning unavailable: " + e.message)
+        }
+    }
+
+    private fun applyBestVoice(locale: Locale) {
+        val engine = tts ?: return
+        try {
             val voices = engine.voices ?: return
             val preferred = voices
-                .filter { it.locale.language == "en" && (it.locale.country == "IN" || it.locale.country.isEmpty()) }
+                .filter { it.locale.language == locale.language && (it.locale.country == locale.country || it.locale.country.isEmpty()) }
                 .sortedWith(
                     compareByDescending<Voice> { it.name.contains("male", ignoreCase = true) }
                         .thenByDescending { it.quality }
@@ -338,15 +347,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 .firstOrNull()
             if (preferred != null) engine.voice = preferred
         } catch (e: Exception) {
-            Bus.log("Voice tuning unavailable: " + e.message)
+            Bus.log("Voice selection unavailable: " + e.message)
         }
     }
 
     private fun speak(text: String) {
         Bus.log("JARVIS: $text")
         if (!ttsReady) { resumeWake(); return }
-        val hindi = text.any { it in '\u0900'..'\u097F' }
-        if (hindi) tts?.setLanguage(Locale("hi", "IN")) else tts?.setLanguage(Locale("en", "IN"))
+        val locale = if (text.any { it in '\u0900'..'\u097F' }) Locale("hi", "IN") else Locale("en", "IN")
+        tts?.setLanguage(locale)
+        applyBestVoice(locale)
+        tts?.setSpeechRate(0.92f)
+        tts?.setPitch(0.82f)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
     }
 }
