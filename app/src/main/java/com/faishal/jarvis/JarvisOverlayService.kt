@@ -26,8 +26,8 @@ class JarvisOverlayService : Service() {
         view = JarvisPillView().also { v ->
             val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             val p = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                dp(58),
+                dp(118),
+                dp(34),
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -35,7 +35,7 @@ class JarvisOverlayService : Service() {
                 android.graphics.PixelFormat.TRANSLUCENT
             )
             p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            p.y = dp(8)
+            p.y = -dp(2)
             try { wm?.addView(v, p) } catch (_: Exception) {}
         }
     }
@@ -85,14 +85,14 @@ class JarvisOverlayService : Service() {
 
             paint.color = Color.rgb(0, 212, 255)
             val bars = 7
-            val bw = 3.5f * d
-            val gap = 4f * d
+            val bw = 2.2f * d
+            val gap = 2.8f * d
             val total = bars * bw + (bars - 1) * gap
             var x = (w - total) / 2f
 
             for (i in 0 until bars) {
                 val wave = ((sin(phase + i * 0.8f) + 1f) / 2f)
-                val bh = (8f + wave * 22f) * d
+                val bh = (5f + wave * 16f) * d
                 val top = (h - bh) / 2f
                 paint.color = Color.rgb(
                     70 + (wave * 30).toInt(),
