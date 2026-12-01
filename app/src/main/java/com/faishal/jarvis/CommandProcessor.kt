@@ -99,13 +99,20 @@ class CommandProcessor(context: Context) {
         if (any("wifi", "wi fi", "वाईफाई", "वाई फाई")) { launch(Intent(Settings.ACTION_WIFI_SETTINGS)); return "Opening Wi-Fi settings" }
         if (any("bluetooth", "ब्लूटूथ")) { launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opening Bluetooth settings" }
         if (any("youtube", "यूट्यूब", "यू ट्यूब")) {
-            val q = strip(t, setOf("youtube", "यूट्यूब", "par", "pe", "on", "play", "search", "chalao", "bajao", "dhundo", "karo", "kar", "do", "पर", "पे", "चलाओ", "बजाओ", "ढूंढो", "सर्च", "करो", "open", "kholo", "खोलो", "और", "aur", "gana", "song", "video", "वीडियो", "गाना"))
-            if (q.isNotEmpty()) {
-                val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")))
-                return try { i.setPackage("com.google.android.youtube"); launch(i); "Searching YouTube for ${q}" } catch (e: Exception) { i.setPackage(null); launch(i); "Searching YouTube for ${q}" }
+            val q = strip(t, setOf("youtube", "यूट्यूब", "यू", "ट्यूब", "par", "pe", "on", "play", "search", "chalao", "bajao", "dhundo", "karo", "kar", "do", "पर", "पे", "चलाओ", "बजाओ", "ढूंढो", "सर्च", "करो", "open", "kholo", "खोलो", "और", "aur", "gana", "song", "video", "वीडियो", "गाना"))
+            if (q.isEmpty()) return openApp("youtube")
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")))
+            return try {
+                i.setPackage("com.google.android.youtube")
+                launch(i)
+                "Searching YouTube for $q"
+            } catch (_: Exception) {
+                i.setPackage(null)
+                launch(i)
+                "Searching YouTube for $q"
             }
         }
-        if (tok("search", "google", "dhundo", "dhoondo", "khojo", "सर्च", "खोजो", "ढूंढो", "गूगल", "गूगल")) {
+        if (!hasOpen && tok("search", "google", "dhundo", "dhoondo", "khojo", "सर्च", "खोजो", "ढूंढो", "गूगल")) {
             val q = strip(t, setOf("google", "par", "pe", "search", "karo", "kar", "do", "dhundo", "dhoondo", "khojo", "on", "for", "the", "गूगल", "पर", "पे", "सर्च", "करो", "खोजो", "ढूंढो", "kholo", "open", "और", "aur", "me", "mein", "में"))
             if (q.isNotEmpty()) {
                 val i = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q)
