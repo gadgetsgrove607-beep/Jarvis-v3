@@ -201,7 +201,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun wakeGrammar(): String {
         val phrases = mutableListOf(
             "jarvis", "hey jarvis", "hi jarvis", "hello jarvis", "ok jarvis",
-            "jar vis", "jar this", "jar vice", "jar is", "travis", "[unk]"
+            "jar vis", "jar this", "jar vice", "jar is", "travis"
         )
         phrases.addAll(
             prefs.extraWake.lowercase().split(",").map { it.trim() }.filter { it.isNotEmpty() }
@@ -214,7 +214,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val text = try { JSONObject(json).optString(key, "") } catch (_: Exception) { "" }
         if (key == "text" && text.isNotBlank()) Bus.log("heard: $text")
         val extras = prefs.extraWake.lowercase().split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        if (isWake(text) || extras.any { text.lowercase().contains(it) }) onWake(text)
+        val lower = text.lowercase().trim()\n        if (isWake(lower) || extras.any { extra ->\n                lower == extra || lower.startsWith("$extra ") || lower.endsWith(" $extra")\n            }) onWake(text)
     }
 
     private fun stopWake() {
