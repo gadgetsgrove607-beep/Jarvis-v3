@@ -40,12 +40,30 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         @Volatile var modelStatus = "Model not loaded"
         private val WAKE_JOINED = listOf("jarvis", "jarvas", "jarvice", "jarvish", "jarves", "jervis", "jarwis", "jarvic", "javis", "charvis", "gervais", "jarvi s", "jarvik")
         private val WAKE_TOKENS = setOf("travis", "jarvis", "jervis", "jarvas", "jarvik")
+        private fun dist(a: String, b: String): Int {
+            val dp = IntArray(b.length + 1) { it }
+            for (i in 1..a.length) {
+                var prev = dp[0]
+                dp[0] = i
+                for (j in 1..b.length) {
+                    val tmp = dp[j]
+                    dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1,
+                        prev + if (a[i - 1] == b[j - 1]) 0 else 1)
+                    prev = tmp
+                }
+            }
+            return dp[b.length]
+        }
+
         fun isWake(text: String): Boolean {
             if (text.isBlank()) return false
             val t = text.lowercase().trim()
+            val words = t.split(" ").filter { it.isNotEmpty() }
             val joined = t.replace(" ", "")
             if (WAKE_JOINED.any { joined.contains(it.replace(" ", "")) }) return true
-            return t.split(" ").any { it in WAKE_TOKENS }
+            if (words.any { it in WAKE_TOKENS }) return true
+            val cands = words + words.zipWithNext { a, b -> a + b }
+            return cands.any { it.length in 5..8 && dist(it, "jarvis") <= 2 }
         }
     }
 
@@ -173,6 +191,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun checkWake(json: String?, key: String) {
         if (!wakeActive || busy || json == null) return
         val text = try { JSONObject(json).optString(key, "") } catch (_: Exception) { "" }
+        if (key == "text" && text.isNotBlank()) Bus.log("heard: $text")
         if (isWake(text)) onWake(text)
     }
 
