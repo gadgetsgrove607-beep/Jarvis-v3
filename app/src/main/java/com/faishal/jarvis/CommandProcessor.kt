@@ -126,7 +126,7 @@ class CommandProcessor(context: Context) {
         return try { launch(i); "Let me search that for you" } catch (e: Exception) { "Sorry, I didn't get that" }
     }
 
-    private fun norm(s: String): String = s.lowercase().replace(Regex("[^\\p{L}\\p{N}\\p{M}\\s]"), " ").replace(Regex("\\s+")), " ").trim()
+    private fun norm(s: String): String = s.lowercase().replace(Regex("[^\\p{L}\\p{N}\\p{M}\\s]"), " ").replace(Regex("\\s+"), " ").trim()
     private fun strip(s: String, words: Set<String>): String = s.split(" ").filter { it.isNotEmpty() && it !in words }.joinToString(" ")
     private inline fun a11y(acc: JarvisAccessibilityService?, block: (JarvisAccessibilityService) -> String): String =
         if (acc == null) "Please enable my Accessibility Service first" else block(acc)
