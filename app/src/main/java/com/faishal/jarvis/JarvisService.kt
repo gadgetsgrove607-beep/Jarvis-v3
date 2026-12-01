@@ -21,6 +21,9 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import ai.picovoice.porcupine.Porcupine
+import ai.picovoice.porcupine.PorcupineManager
+import ai.picovoice.porcupine.PorcupineManagerCallback
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -74,6 +77,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var model: Model? = null
     private var voskRecognizer: Recognizer? = null
     private var voskService: SpeechService? = null
+    private var porcupine: PorcupineManager? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var cmdRecognizer: SpeechRecognizer? = null
@@ -99,7 +103,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         startAsForeground()
         wakeLock?.acquire()
         Bus.log("JARVIS service started")
-        exec.execute { if (loadModel()) main.post { startWake() } }
+        exec.execute {
+            if (prefs.picoKey.isBlank()) loadModel()
+            main.post { startWake() }
+        }
         return START_STICKY
     }
 
@@ -166,7 +173,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startWake() {
-        if (busy || wakeActive || model == null) return
+        if (busy || wakeActive) return
+
+        if (prefs.picoKey.isNotBlank()) {
+            if (startPorcupine()) return
+            Bus.log("Picovoice failed, falling back to offline model")
+            if (model == null) {
+                exec.execute {
+                    loadModel()
+                    main.post { startWake() }
+                }
+            }
+        }
+
+        if (model == null) return
+
         try {
             val rec = Recognizer(model!!, 16000f)
             val svc = SpeechService(rec, 16000f)
@@ -177,7 +198,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 override fun onPartialResult(h: String?) = checkWake(h, "partial")
                 override fun onResult(h: String?) = checkWake(h, "text")
                 override fun onFinalResult(h: String?) = checkWake(h, "text")
-                override fun onError(e: Exception?) { Bus.log("Wake error: ${e?.message}"); restartWakeLater(1500) }
+                override fun onError(e: Exception?) {
+                    Bus.log("Wake error: ${e?.message}")
+                    restartWakeLater(1500)
+                }
                 override fun onTimeout() { restartWakeLater(300) }
             })
             Bus.log("Listening for \"Jarvis\"…")
@@ -185,6 +209,29 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             wakeActive = false
             Bus.log("Could not start wake listening: ${e.message}")
             restartWakeLater(3000)
+        }
+    }
+
+    private fun startPorcupine(): Boolean {
+        return try {
+            val pm = PorcupineManager.Builder()
+                .setAccessKey(prefs.picoKey)
+                .setKeyword(Porcupine.BuiltInKeyword.JARVIS)
+                .setSensitivity(0.7f)
+                .build(applicationContext, PorcupineManagerCallback { _ ->
+                    main.post {
+                        if (wakeActive && !busy) onWake("Jarvis")
+                    }
+                })
+            pm.start()
+            porcupine = pm
+            wakeActive = true
+            modelStatus = "Wake engine: Picovoice Porcupine"
+            Bus.log("Listening for \"Jarvis\" (Porcupine)…")
+            true
+        } catch (e: Exception) {
+            Bus.log("Porcupine error: ${e.message}")
+            false
         }
     }
 
@@ -197,6 +244,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun stopWake() {
         wakeActive = false
+        try { porcupine?.stop() } catch (_: Exception) {}
+        try { porcupine?.delete() } catch (_: Exception) {}
+        porcupine = null
         try { voskService?.stop() } catch (_: Exception) {}
         try { voskService?.shutdown() } catch (_: Exception) {}
         try { voskRecognizer?.close() } catch (_: Exception) {}
