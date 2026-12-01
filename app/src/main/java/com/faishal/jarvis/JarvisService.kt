@@ -214,7 +214,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val text = try { JSONObject(json).optString(key, "") } catch (_: Exception) { "" }
         if (key == "text" && text.isNotBlank()) Bus.log("heard: $text")
         val extras = prefs.extraWake.lowercase().split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        val lower = text.lowercase().trim()\n        if (isWake(lower) || extras.any { extra ->\n                lower == extra || lower.startsWith("$extra ") || lower.endsWith(" $extra")\n            }) onWake(text)
+        val lower = text.lowercase().trim()
+        if (isWake(lower) || extras.any { extra ->
+                lower == extra || lower.startsWith("$extra ") || lower.endsWith(" $extra")
+            }) onWake(text)
     }
 
     private fun stopWake() {
