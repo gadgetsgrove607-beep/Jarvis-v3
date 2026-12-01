@@ -25,10 +25,10 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var logView: TextView
     private lateinit var keyField: EditText
-    private lateinit var picoField: EditText
-    private lateinit var modelField: EditText
+        private lateinit var modelField: EditText
     private lateinit var langField: EditText
     private lateinit var cmdField: EditText
+    private lateinit var extraField: EditText
 
     private val bg = Color.parseColor("#0B1220")
     private val fg = Color.parseColor("#E6F1FF")
@@ -68,12 +68,9 @@ class MainActivity : Activity() {
         cmdField = field("e.g. open chrome / Chrome kholo", "")
         root.addView(cmdField)
         root.addView(button("Run command") { runTyped() })
-
-        root.addView(text("Wake word engine (recommended): free Picovoice AccessKey", 14f, accent).apply { setPadding(0, dp(16), 0, 0) })
-        picoField = field("Picovoice AccessKey (console.picovoice.ai)", prefs.picoKey).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        root.addView(picoField)
+        root.addView(text("Extra wake phrases (comma separated) – copy from the Log", 14f, accent).apply { setPadding(0, dp(16), 0, 0) })
+        extraField = field("e.g. god of his, head out of his", prefs.extraWake)
+        root.addView(extraField)
 
         root.addView(text("Optional AI brain (Google Gemini API key)", 14f, accent).apply { setPadding(0, dp(16), 0, 0) })
         keyField = field("Gemini API key (leave empty to disable)", prefs.geminiKey).apply {
@@ -83,7 +80,7 @@ class MainActivity : Activity() {
         langField = field("Command language (hi-IN, en-IN, en-US)", prefs.lang)
         root.addView(keyField); root.addView(modelField); root.addView(langField)
         root.addView(button("Save settings") {
-            prefs.picoKey = picoField.text.toString()
+            prefs.extraWake = extraField.text.toString()
             prefs.geminiKey = keyField.text.toString()
             prefs.geminiModel = modelField.text.toString().ifBlank { "gemini-2.5-flash" }
             prefs.lang = langField.text.toString().ifBlank { "hi-IN" }
