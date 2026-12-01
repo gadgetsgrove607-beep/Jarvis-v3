@@ -259,7 +259,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val sr = SpeechRecognizer.createSpeechRecognizer(this)
         cmdRecognizer = sr
         var done = false
-        val timeout = Runnable { if (!done) { done = true; sr.destroy(); Bus.log("No command heard"); resumeWake() } }
+        val timeout = Runnable { if (!done) { done = true; sr.destroy(); Bus.log("No command heard"); stopOverlay(); resumeWake() } }
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) { Bus.log("Listening for your command…") }
             override fun onBeginningOfSpeech() {}
@@ -274,6 +274,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 main.removeCallbacks(timeout)
                 sr.destroy()
                 Bus.log("Recognizer error ${error}")
+                stopOverlay()
                 resumeWake()
             }
             override fun onResults(r: Bundle?) {
