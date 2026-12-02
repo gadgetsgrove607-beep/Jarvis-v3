@@ -50,10 +50,12 @@ $userText
 """.trimIndent()
     }
     private fun request(prompt: String, key: String): String? {
-        val model = prefs.geminiModel.ifBlank { "gemini-2.5-flash" }
+        val model = prefs.geminiModel.ifBlank { "gemini-3.8-flash" }
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-        val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt))))
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt))))
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+            .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
         val c = url.openConnection() as HttpURLConnection
         return try {
             c.requestMethod = "POST"
