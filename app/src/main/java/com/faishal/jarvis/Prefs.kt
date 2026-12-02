@@ -12,7 +12,7 @@ class Prefs(ctx: Context) {
     var geminiModel: String
         get() {
             val saved = sp.getString("gmodel", "")?.trim().orEmpty()
-            return if (saved.isBlank() || saved == "gemini-2.5-flash") "gemini-3.8-flash" else saved
+            return if (saved.isBlank() || saved == "gemini-2.5-flash") "gemini-3.5-flash-lite" else saved
         }
         set(v) = sp.edit().putString("gmodel", v.trim()).apply()
     var lang: String
