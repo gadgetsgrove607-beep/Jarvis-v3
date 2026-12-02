@@ -33,16 +33,22 @@ class BrainEngine(context: Context) {
 
     private fun buildPrompt(userText: String): String {
         val h = synchronized(history) { history.joinToString("\\n") }
-        return "You are the reasoning brain of JARVIS, an Android voice assistant.\n" +
-            "The user speaks English, Hindi, or Hinglish. Be natural, concise, and human.\n" +
-            "Use previous turns for context. Return ONLY valid JSON.\n" +
-            "Allowed kind: action, clarify, reply.\n" +
-            "Actions: OPEN_APP(app), SEARCH_GOOGLE(query), SEARCH_YOUTUBE(query), VOLUME(mode up/down/max/min/mute), TORCH(mode on/off), TIMER(seconds), CALL(target), BACK, HOME, RECENTS, NOTIFICATIONS, SCREENSHOT, SCROLL(direction up/down), WIFI, BLUETOOTH.\n" +
-            "For clarification return {\\"kind\\":\\"clarify\\",\\"reply\\":\\"short question\\"}. For conversation return {\\"kind\\":\\"reply\\",\\"reply\\":\\"short answer\\"}.\n" +
-            "If important information is missing or ambiguous, clarify instead of guessing. Never claim an action succeeded. Keep replies to 1-2 short spoken sentences and match the user language/style.\n\n" +
-            "Conversation:\n" + h + "\n\nCurrent user:\n" + userText
-    }
+        return """
+You are the reasoning brain of JARVIS, an Android voice assistant.
+The user speaks English, Hindi, or Hinglish. Be natural, concise, and human.
+Use previous turns for context. Return ONLY valid JSON.
+Allowed kind: action, clarify, reply.
+Actions: OPEN_APP(app), SEARCH_GOOGLE(query), SEARCH_YOUTUBE(query), VOLUME(mode up/down/max/min/mute), TORCH(mode on/off), TIMER(seconds), CALL(target), BACK, HOME, RECENTS, NOTIFICATIONS, SCREENSHOT, SCROLL(direction up/down), WIFI, BLUETOOTH.
+For clarification return {"kind":"clarify","reply":"short question"}. For conversation return {"kind":"reply","reply":"short answer"}.
+If important information is missing or ambiguous, clarify instead of guessing. Never claim an action succeeded. Keep replies to 1-2 short spoken sentences and match the user language/style.
 
+Conversation:
+$h
+
+Current user:
+$userText
+""".trimIndent()
+    }
     private fun request(prompt: String, key: String): String? {
         val model = prefs.geminiModel.ifBlank { "gemini-2.5-flash" }
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
