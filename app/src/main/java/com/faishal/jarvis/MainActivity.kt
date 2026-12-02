@@ -82,7 +82,7 @@ class MainActivity : Activity() {
         root.addView(button("Save settings") {
             prefs.extraWake = extraField.text.toString()
             prefs.geminiKey = keyField.text.toString()
-            prefs.geminiModel = modelField.text.toString().ifBlank { "gemini-2.5-flash" }
+            prefs.geminiModel = modelField.text.toString().ifBlank { "gemini-3.8-flash" }
             prefs.lang = langField.text.toString().ifBlank { "hi-IN" }
             Toast.makeText(this, "Saved - now tap STOP then START", Toast.LENGTH_LONG).show()
         })
