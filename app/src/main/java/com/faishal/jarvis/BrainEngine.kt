@@ -50,7 +50,17 @@ $userText
 """.trimIndent()
     }
     private fun request(prompt: String, key: String): String? {
-        val model = prefs.geminiModel.ifBlank { "gemini-3.8-flash" }
+        val model = prefs.geminiModel.ifBlank { "gemini-3.5-flash-lite" }
+        val primary = requestModel(prompt, key, model)
+        if (primary != null) return primary
+        if (model != "gemini-3.5-flash-lite") {
+            Bus.log("Brain fallback: trying gemini-3.5-flash-lite")
+            return requestModel(prompt, key, "gemini-3.5-flash-lite")
+        }
+        return null
+    }
+
+    private fun requestModel(prompt: String, key: String, model: String): String? {
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt))))
@@ -66,7 +76,7 @@ $userText
             c.setRequestProperty("x-goog-api-key", key)
             c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             if (c.responseCode != 200) {
-                Bus.log("Brain error ${c.responseCode}: ${(c.errorStream?.bufferedReader()?.readText().orEmpty()).take(180)}")
+                Bus.log("Brain error ${c.responseCode} on $model: ${(c.errorStream?.bufferedReader()?.readText().orEmpty()).take(220)}")
                 null
             } else {
                 JSONObject(c.inputStream.bufferedReader().readText()).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text")?.trim()
