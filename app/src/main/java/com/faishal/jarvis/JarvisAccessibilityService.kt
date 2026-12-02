@@ -41,15 +41,42 @@ class JarvisAccessibilityService : AccessibilityService() {
             while (x != null && !x.isClickable) x = x.parent
             if (x != null && x.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
         }
+        return clickAnyText(listOf(target))
+    }
+
+    fun clickAnyText(targets: List<String>): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val wanted = targets.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val n = stack.removeFirst()
+            val text = n.text?.toString()?.trim()?.lowercase().orEmpty()
+            val desc = n.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
+            if (n.isClickable && wanted.any { text == it || desc == it || text.contains(it) || desc.contains(it) }) {
+                if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+        }
         return false
     }
 
     fun typeText(text: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root) ?: return false
         val args = Bundle()
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun findEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (root.isEditable) return root
+        for (i in 0 until root.childCount) {
+            val child = root.getChild(i) ?: continue
+            val hit = findEditable(child)
+            if (hit != null) return hit
+        }
+        return null
     }
 
     fun scroll(down: Boolean): Boolean {
