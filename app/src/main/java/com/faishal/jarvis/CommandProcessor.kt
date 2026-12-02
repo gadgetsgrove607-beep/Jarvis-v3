@@ -25,6 +25,7 @@ import java.util.Locale
 class CommandProcessor(context: Context) {
     private val ctx = context.applicationContext
     private val prefs = Prefs(ctx)
+    private val brain = BrainEngine(ctx)
     private val openPhrases = listOf("chalu karo", "chaalu karo", "start karo", "open karo", "चालू करो", "शुरू करो", "open", "launch", "start", "kholo", "kholiye", "khol do", "khol", "chalao", "chalana", "खोलो", "खोलिए", "खोल दो", "खोल", "चलाओ", "चलाइए")
     private val fillers = setOf("karo", "kar", "do", "de", "dena", "app", "application", "ko", "please", "plz", "the", "a", "zara", "jara", "mera", "meri", "my", "me", "mein", "में", "करो", "कर", "दो", "को", "ऐप", "एप", "एप्लीकेशन", "जरा", "ज़रा", "मेरा", "प्लीज", "ji", "जी", "bhai", "भाई")
     private val packageAliases = mapOf(
@@ -41,6 +42,7 @@ class CommandProcessor(context: Context) {
     private var torchOn = false
 
     fun handle(raw: String): String {
+        brain.rememberUser(raw)
         var t = norm(raw)
         t = t.replace(Regex("^(hey |hi |hii |hello |ok |okay |ae |arre |अरे |हे )?(jarvis|jervis|जार्विस)\\s*"), "").trim()
         if (t.isEmpty()) return "Yes, I'm listening."
@@ -213,10 +215,99 @@ class CommandProcessor(context: Context) {
             }
         }
 
+        val brainResult = try { brain.decide(raw) } catch (e: Exception) {
+            Bus.log("Brain exception: ${e.message}")
+            null
+        }
+        if (brainResult != null) {
+            val response = when (brainResult.kind.lowercase(Locale.getDefault())) {
+                "clarify" -> brainResult.reply.ifBlank { "Could you clarify that?" }
+                "action" -> executeBrainAction(brainResult.action, brainResult.args)
+                else -> brainResult.reply.ifBlank { "I am listening." }
+            }
+            brain.rememberJarvis(response)
+            return response
+        }
+
         val ai = try { askAi(raw) } catch (e: Exception) { "AI error: ${e.message}" }
-        if (ai != null) return ai
+        if (ai != null) {
+            brain.rememberJarvis(ai)
+            return ai
+        }
         val i = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, raw)
         return try { launch(i); "Let me search that for you" } catch (e: Exception) { "Sorry, I didn't get that" }
+    }
+
+    private fun executeBrainAction(action: String, args: Map<String, String>): String {
+        return when (action.uppercase(Locale.getDefault())) {
+            "OPEN_APP" -> openApp(args["app"].orEmpty())
+            "SEARCH_GOOGLE" -> {
+                val q = args["query"].orEmpty().trim()
+                if (q.isEmpty()) "What should I search for?" else try {
+                    launch(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q))
+                    "Searching for $q"
+                } catch (_: Exception) {
+                    launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + URLEncoder.encode(q, "UTF-8"))))
+                    "Searching for $q"
+                }
+            }
+            "SEARCH_YOUTUBE" -> {
+                val q = args["query"].orEmpty().trim()
+                if (q.isEmpty()) openApp("youtube") else try {
+                    val url = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8")
+                    val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.google.android.youtube")
+                    launch(i)
+                    "Searching YouTube for $q"
+                } catch (_: Exception) { "I couldn't open YouTube" }
+            }
+            "VOLUME" -> when (args["mode"]?.lowercase(Locale.getDefault())) {
+                "up" -> adjustVolume(true)
+                "down" -> adjustVolume(false)
+                "max" -> setVolumeAbsolute(true)
+                "min" -> setVolumeAbsolute(false)
+                "mute" -> muteVolume()
+                else -> "Should I increase or decrease the volume?"
+            }
+            "TORCH" -> setTorch(args["mode"]?.lowercase(Locale.getDefault()) != "off")
+            "TIMER" -> {
+                val seconds = args["seconds"]?.toIntOrNull() ?: return "How long should the timer be?"
+                try {
+                    launch(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, seconds).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+                    "Timer set for $seconds seconds"
+                } catch (_: Exception) { "I couldn't set the timer" }
+            }
+            "CALL" -> call(args["target"].orEmpty())
+            "BACK" -> a11y(JarvisAccessibilityService.instance) { it.global(AccessibilityService.GLOBAL_ACTION_BACK); "Going back" }
+            "HOME" -> a11y(JarvisAccessibilityService.instance) { it.global(AccessibilityService.GLOBAL_ACTION_HOME); "Home" }
+            "RECENTS" -> a11y(JarvisAccessibilityService.instance) { it.global(AccessibilityService.GLOBAL_ACTION_RECENTS); "Recent apps" }
+            "NOTIFICATIONS" -> a11y(JarvisAccessibilityService.instance) { it.global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); "Notifications" }
+            "SCREENSHOT" -> a11y(JarvisAccessibilityService.instance) { it.global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT); "Screenshot taken" }
+            "SCROLL" -> {
+                val up = args["direction"]?.equals("up", true) == true
+                a11y(JarvisAccessibilityService.instance) { it.scroll(!up); if (up) "Scrolling up" else "Scrolling down" }
+            }
+            "WIFI" -> { launch(Intent(Settings.ACTION_WIFI_SETTINGS)); "Opening Wi-Fi settings" }
+            "BLUETOOTH" -> { launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); "Opening Bluetooth settings" }
+            else -> "I understood the request, but I don't have that action yet."
+        }
+    }
+
+    private fun adjustVolume(up: Boolean): String {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        repeat(4) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }
+        return if (up) "Volume up" else "Volume down"
+    }
+
+    private fun setVolumeAbsolute(max: Boolean): String {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, if (max) am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) else 0, AudioManager.FLAG_SHOW_UI)
+        return if (max) "Volume maximum" else "Volume minimum"
+    }
+
+    private fun muteVolume(): String {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+        return "Muted"
     }
 
     private fun norm(s: String): String = s.lowercase().replace(Regex("[^\\p{L}\\p{N}\\p{M}\\s]"), " ").replace(Regex("\\s+"), " ").trim()
