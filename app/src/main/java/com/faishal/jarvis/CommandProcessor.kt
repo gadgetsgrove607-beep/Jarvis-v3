@@ -141,8 +141,15 @@ class CommandProcessor(context: Context) {
             val name = strip(t, setOf("call", "dial", "karo", "kar", "do", "lagao", "laga", "ko", "phone", "to", "milao", "me", "कॉल", "करो", "कर", "दो", "लगाओ", "लगा", "को", "फोन", "फ़ोन", "मिलाओ", "please"))
             return call(name)
         }
-        if (any("wifi", "wi fi", "वाईफाई", "वाई फाई")) { launch(Intent(Settings.ACTION_WIFI_SETTINGS)); return "Opening Wi-Fi settings" }
-        if (any("bluetooth", "ब्लूटूथ")) { launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opening Bluetooth settings" }
+        if (any("brightness", "screen brightness", "roshni", "ब्राइटनेस", "रोशनी")) {
+            val up = any("up", "increase", "badhao", "बढ़ाओ", "zyada", "ज्यादा")
+            val down = any("down", "decrease", "kam", "घटाओ", "कम")
+            val max = any("max", "maximum", "full", "फुल")
+            val min = any("min", "minimum", "zero", "बंद")
+            return changeBrightness(if (max) "max" else if (min) "min" else if (down) "down" else if (up) "up" else "settings")
+        }
+        if (any("wifi", "wi fi", "वाईफाई", "वाई फाई")) return controlWifi(if (any("off", "band", "बंद")) "off" else if (any("on", "chalu", "चालू")) "on" else "settings")
+        if (any("bluetooth", "ब्लूटूथ")) return controlBluetooth(if (any("off", "band", "बंद")) "off" else if (any("on", "chalu", "चालू")) "on" else "settings")
         if (any("youtube", "यूट्यूब", "यू ट्यूब")) {
             val q = strip(t, setOf(
                 "youtube", "यूट्यूब", "यू", "ट्यूब", "par", "pe", "on", "play",
@@ -286,10 +293,64 @@ class CommandProcessor(context: Context) {
                 val up = args["direction"]?.equals("up", true) == true
                 a11y(JarvisAccessibilityService.instance) { it.scroll(!up); if (up) "Scrolling up" else "Scrolling down" }
             }
-            "WIFI" -> { launch(Intent(Settings.ACTION_WIFI_SETTINGS)); "Opening Wi-Fi settings" }
-            "BLUETOOTH" -> { launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); "Opening Bluetooth settings" }
+            "CLICK" -> {
+                val target = args["target"].orEmpty().trim()
+                if (target.isEmpty()) "What should I click?" else a11y(JarvisAccessibilityService.instance) {
+                    if (it.clickText(target)) "Clicked $target" else "I couldn't find $target on the screen"
+                }
+            }
+            "TYPE" -> {
+                val value = args["text"].orEmpty()
+                if (value.isEmpty()) "What should I type?" else a11y(JarvisAccessibilityService.instance) {
+                    if (it.typeText(value)) "Typed" else "I couldn't find a text field"
+                }
+            }
+            "WIFI" -> controlWifi(args["mode"]?.lowercase(Locale.getDefault()) ?: "settings")
+            "BLUETOOTH" -> controlBluetooth(args["mode"]?.lowercase(Locale.getDefault()) ?: "settings")
+            "BRIGHTNESS" -> changeBrightness(args["mode"]?.lowercase(Locale.getDefault()) ?: "settings")
+            "QUICK_SETTINGS" -> a11y(JarvisAccessibilityService.instance) {
+                it.global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+                "Opening Quick Settings"
+            }
             else -> "I understood the request, but I don't have that action yet."
         }
+    }
+
+    private fun controlWifi(mode: String): String {
+        if (mode == "settings") { launch(Intent(Settings.ACTION_WIFI_SETTINGS)); return "Opening Wi-Fi settings" }
+        val acc = JarvisAccessibilityService.instance ?: return "Please enable my Accessibility Service first"
+        acc.global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!acc.clickAnyText(listOf("Wi-Fi", "WiFi", "Internet", "वाई-फ़ाई", "वाईफाई"))) Bus.log("Wi-Fi tile not found")
+        }, 450)
+        return "Trying to turn Wi-Fi " + if (mode == "on") "on" else "off"
+    }
+
+    private fun controlBluetooth(mode: String): String {
+        if (mode == "settings") { launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opening Bluetooth settings" }
+        val acc = JarvisAccessibilityService.instance ?: return "Please enable my Accessibility Service first"
+        acc.global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!acc.clickAnyText(listOf("Bluetooth", "BT", "ब्लूटूथ"))) Bus.log("Bluetooth tile not found")
+        }, 450)
+        return "Trying to turn Bluetooth " + if (mode == "on") "on" else "off"
+    }
+
+    private fun changeBrightness(mode: String): String {
+        if (!Settings.System.canWrite(ctx)) {
+            launch(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+            return "Please allow JARVIS to modify system settings"
+        }
+        val current = Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        val value = when (mode) {
+            "max" -> 255
+            "min" -> 1
+            "up" -> (current + 32).coerceAtMost(255)
+            "down" -> (current - 32).coerceAtLeast(1)
+            else -> current
+        }
+        Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)
+        return if (mode == "settings") "Brightness settings ready" else "Brightness " + (value * 100 / 255) + " percent"
     }
 
     private fun adjustVolume(up: Boolean): String {
