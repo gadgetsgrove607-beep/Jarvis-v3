@@ -27,6 +27,16 @@ class CommandProcessor(context: Context) {
     private val prefs = Prefs(ctx)
     private val openPhrases = listOf("chalu karo", "chaalu karo", "start karo", "open karo", "चालू करो", "शुरू करो", "open", "launch", "start", "kholo", "kholiye", "khol do", "khol", "chalao", "chalana", "खोलो", "खोलिए", "खोल दो", "खोल", "चलाओ", "चलाइए")
     private val fillers = setOf("karo", "kar", "do", "de", "dena", "app", "application", "ko", "please", "plz", "the", "a", "zara", "jara", "mera", "meri", "my", "me", "mein", "में", "करो", "कर", "दो", "को", "ऐप", "एप", "एप्लीकेशन", "जरा", "ज़रा", "मेरा", "प्लीज", "ji", "जी", "bhai", "भाई")
+    private val packageAliases = mapOf(
+        "youtube" to "com.google.android.youtube",
+        "swiggy" to "in.swiggy.android",
+        "instagram" to "com.instagram.android",
+        "whatsapp" to "com.whatsapp",
+        "facebook" to "com.facebook.katana",
+        "telegram" to "org.telegram.messenger",
+        "spotify" to "com.spotify.music",
+        "gmail" to "com.google.android.gm"
+    )
     private val aliases = mapOf("क्रोम" to "chrome", "यूट्यूब" to "youtube", "व्हाट्सएप" to "whatsapp", "व्हाट्सऐप" to "whatsapp", "वाट्सएप" to "whatsapp", "कैमरा" to "camera", "सेटिंग्स" to "settings", "सेटिंग" to "settings", "गूगल" to "google", "फोन" to "phone", "मैप्स" to "maps", "मैप" to "maps", "जीमेल" to "gmail", "इंस्टाग्राम" to "instagram", "फेसबुक" to "facebook", "टेलीग्राम" to "telegram", "स्पॉटिफाई" to "spotify", "गैलरी" to "gallery", "कैलकुलेटर" to "calculator", "घड़ी" to "clock", "क्लॉक" to "clock", "संदेश" to "messages", "मैसेज" to "messages", "प्ले स्टोर" to "play store", "प्लेस्टोर" to "play store", "फोटो" to "photos", "ब्राउज़र" to "browser")
     private var torchOn = false
 
@@ -61,13 +71,38 @@ class CommandProcessor(context: Context) {
         }
         if (any("volume", "awaz", "awaaz", "आवाज़", "आवाज")) {
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val up = tok("up", "increase", "badhao", "zyada", "jyada", "high", "बढ़ाओ", "बढ़ा", "ज्यादा", "ज़्यादा")
-            val down = tok("down", "decrease", "kam", "ghatao", "low", "कम", "घटाओ", "घटा")
-            return when {
-                tok("mute", "silent", "म्यूट") -> { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI); "Muted" }
-                up -> { repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI) }; "Volume up" }
-                down -> { repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }; "Volume down" }
-                else -> "Say volume up or volume down"
+            val up = any("volume up", "volume increase", "volume raise", "awaaz badhao", "awaz badhao", "awaaz badao", "awaz badao", "volume high", "volume zyada", "आवाज़ बढ़ाओ", "आवाज बढ़ाओ", "वॉल्यूम बढ़ाओ") ||
+                    tok("up", "increase", "raise", "badhao", "badao", "zyada", "jyada", "high", "बढ़ाओ", "बढ़ा", "ज्यादा", "ज़्यादा")
+            val down = any("volume down", "volume decrease", "volume lower", "awaaz kam", "awaz kam", "awaaz ghatao", "awaz ghatao", "volume low", "आवाज़ कम", "आवाज कम", "वॉल्यूम कम") ||
+                    tok("down", "decrease", "lower", "kam", "ghatao", "low", "कम", "घटाओ", "घटा")
+            val max = any("volume full", "full volume", "volume maximum", "volume max", "आवाज़ फुल", "वॉल्यूम फुल")
+            val min = any("volume minimum", "volume min", "volume zero", "आवाज़ बंद", "वॉल्यूम बंद")
+            return try {
+                when {
+                    tok("mute", "silent", "म्यूट") -> {
+                        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+                        "Muted"
+                    }
+                    max -> {
+                        am.setStreamVolume(AudioManager.STREAM_MUSIC, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), AudioManager.FLAG_SHOW_UI)
+                        "Volume maximum"
+                    }
+                    min -> {
+                        am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, AudioManager.FLAG_SHOW_UI)
+                        "Volume minimum"
+                    }
+                    up -> {
+                        repeat(4) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI) }
+                        "Volume up"
+                    }
+                    down -> {
+                        repeat(4) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }
+                        "Volume down"
+                    }
+                    else -> "Say volume up or volume down"
+                }
+            } catch (_: Exception) {
+                "I couldn't control the volume"
             }
         }
         if (any("timer", "टाइमर")) {
@@ -115,8 +150,7 @@ class CommandProcessor(context: Context) {
             ))
             val youtubePackage = "com.google.android.youtube"
             val youtubeInstalled = try {
-                ctx.packageManager.getApplicationInfo(youtubePackage, 0)
-                true
+                ctx.packageManager.getLaunchIntentForPackage(youtubePackage) != null
             } catch (_: Exception) { false }
 
             // "Open YouTube" must launch the real YouTube app directly.
@@ -196,6 +230,22 @@ class CommandProcessor(context: Context) {
         c.startActivity(i)
     }
 
+    private fun launchPackage(pkg: String, label: String): String {
+        val pm = ctx.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+        val activity = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL).firstOrNull()?.activityInfo
+        if (activity != null) {
+            launch(Intent(intent).setClassName(activity.packageName, activity.name))
+            return "Opening $label"
+        }
+        val fallback = pm.getLaunchIntentForPackage(pkg)
+        if (fallback != null) {
+            launch(fallback)
+            return "Opening $label"
+        }
+        return "I couldn't open $label"
+    }
+
     private fun setTorch(on: Boolean): String {
         return try {
             val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -227,10 +277,23 @@ class CommandProcessor(context: Context) {
     }
 
     private fun openApp(spoken: String): String {
-        val hit = findInstalledApp(spoken) ?: return "I couldn't find an app called ${spoken}"
-        val i = ctx.packageManager.getLaunchIntentForPackage(hit.pkg) ?: return "I can't open ${hit.label}"
-        launch(i)
-        return "Opening ${hit.label}"
+        var name = spoken
+        aliases.forEach { (k, v) -> if (name.contains(k)) name = name.replace(k, v) }
+        val normalized = name.replace(Regex("[^\\p{L}\\p{N}]"), "").lowercase()
+
+        val knownPkg = packageAliases.entries.firstOrNull { normalized.contains(it.key) }?.value
+        if (knownPkg != null) {
+            val result = launchPackage(knownPkg, name)
+            if (result.startsWith("Opening")) return result
+        }
+
+        val hit = findInstalledApp(name) ?: return "I couldn't find an app called ${spoken}"
+        val i = ctx.packageManager.getLaunchIntentForPackage(hit.pkg)
+        if (i != null) {
+            launch(i)
+            return "Opening ${hit.label}"
+        }
+        return launchPackage(hit.pkg, hit.label)
     }
 
     private fun call(name: String): String {
