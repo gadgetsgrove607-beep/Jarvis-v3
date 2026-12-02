@@ -10,7 +10,7 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putString("gkey", v.trim()).apply()
 
     var geminiModel: String
-        get() = sp.getString("gmodel", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+        get() = sp.getString("gmodel", "gemini-3.8-flash") ?: "gemini-3.8-flash"
         set(v) = sp.edit().putString("gmodel", v.trim()).apply()
     var lang: String
         get() = sp.getString("lang", "hi-IN") ?: "hi-IN"
